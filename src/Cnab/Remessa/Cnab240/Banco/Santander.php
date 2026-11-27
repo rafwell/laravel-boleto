@@ -91,6 +91,9 @@ class Santander extends AbstractRemessa implements RemessaContract
         if ($boleto->getStatus() == $boleto::STATUS_REGISTRO) {
             $this->segmentoQ($boleto);
             $this->segmentoR($boleto);
+            if ($boleto->validarPix()) {
+                $this->segmentoY03($boleto);
+            }
         }
 
         return $this;
@@ -192,8 +195,8 @@ class Santander extends AbstractRemessa implements RemessaContract
         if ($boleto->getStatus() == $boleto::STATUS_ALTERACAO) {
             $this->add(16, 17, self::OCORRENCIA_ALT_OUTROS_DADOS);
         }
-        $this->add(18, 18, strlen(Util::onlyNumbers($boleto->getPagador()->getDocumento())) == 14 ? 2 : 1);
-        $this->add(19, 33, Util::formatCnab('9', Util::onlyNumbers($boleto->getPagador()->getDocumento()), 15));
+        $this->add(18, 18, strlen(Util::onlyAlphanumber($boleto->getPagador()->getDocumento())) == 14 ? 2 : 1);
+        $this->add(19, 33, Util::formatCnab('9', Util::onlyAlphanumber($boleto->getPagador()->getDocumento()), 15));
         $this->add(34, 73, Util::formatCnab('X', $boleto->getPagador()->getNome(), 40));
         $this->add(74, 113, Util::formatCnab('X', $boleto->getPagador()->getEndereco(), 40));
         $this->add(114, 128, Util::formatCnab('X', $boleto->getPagador()->getBairro(), 15));
@@ -211,8 +214,8 @@ class Santander extends AbstractRemessa implements RemessaContract
         $this->add(222, 240, '');
 
         if ($boleto->getSacadorAvalista()) {
-            $this->add(154, 154, strlen(Util::onlyNumbers($boleto->getSacadorAvalista()->getDocumento())) == 14 ? 2 : 1);
-            $this->add(155, 169, Util::formatCnab('9', Util::onlyNumbers($boleto->getSacadorAvalista()->getDocumento()), 15));
+            $this->add(154, 154, strlen(Util::onlyAlphanumber($boleto->getSacadorAvalista()->getDocumento())) == 14 ? 2 : 1);
+            $this->add(155, 169, Util::formatCnab('9', Util::onlyAlphanumber($boleto->getSacadorAvalista()->getDocumento()), 15));
             $this->add(170, 209, Util::formatCnab('X', $boleto->getSacadorAvalista()->getNome(), 30));
         }
 
@@ -244,11 +247,54 @@ class Santander extends AbstractRemessa implements RemessaContract
         $this->add(18, 18, '0');
         $this->add(19, 26, '00000000');
         $this->add(27, 41, '000000000000000');
-        $this->add(42, 65, '');
+        $this->add(42, 42, '0');
+        $this->add(43, 50, '00000000');
+        $this->add(51, 65, '000000000000000');
         $this->add(66, 66, '2'); //1 = VALOR FIXO | 2 = PERCENTUAL
         $this->add(67, 74, $boleto->getMulta() > 0 ?  $boleto->getDataVencimento()->copy()->addDays($boleto->getMultaApos())->format('dmY') : '00000000');
         $this->add(75, 89, Util::formatCnab('9', $boleto->getMulta(), 15, 2));  //2,20 = 0000000000220
         $this->add(90, 240, '');
+
+        return $this;
+    }
+
+    /**
+     * Segmento Y03 - Informação do QR Code Pix (Boleto SX)
+     *
+     * @param BoletoContract $boleto
+     *
+     * @return Santander
+     * @throws ValidationException
+     */
+    protected function segmentoY03(BoletoContract $boleto)
+    {
+        $tipoChave = [
+            $boleto::TIPO_CHAVEPIX_CPF       => 1,
+            $boleto::TIPO_CHAVEPIX_CNPJ      => 2,
+            $boleto::TIPO_CHAVEPIX_CELULAR   => 3,
+            $boleto::TIPO_CHAVEPIX_EMAIL     => 4,
+            $boleto::TIPO_CHAVEPIX_ALEATORIA => 5,
+        ];
+
+        $this->iniciaDetalhe();
+        $this->add(1, 3, Util::onlyNumbers($this->getCodigoBanco()));
+        $this->add(4, 7, sprintf('%04d', $this->getIdremessa()));
+        $this->add(8, 8, '3');
+        $this->add(9, 13, Util::formatCnab('9', $this->iRegistrosLote, 5));
+        $this->add(14, 14, 'Y');
+        $this->add(15, 15, '');
+        $this->add(16, 17, self::OCORRENCIA_REMESSA);
+        $pixChave = $boleto->getPixChave();
+        if (in_array($boleto->getPixChaveTipo(), [$boleto::TIPO_CHAVEPIX_CPF, $boleto::TIPO_CHAVEPIX_CNPJ], true)) {
+            $pixChave = Util::onlyNumbers($pixChave);
+        }
+
+        $this->add(18, 19, '03');
+        $this->add(20, 80, '');
+        $this->add(81, 81, Util::formatCnab('9', $tipoChave[$boleto->getPixChaveTipo()], 1));
+        $this->add(82, 158, Util::formatCnab('Z', $pixChave, 77));
+        $this->add(159, 193, Util::formatCnab('X', $boleto->getID(), 35));
+        $this->add(194, 240, '');
 
         return $this;
     }
@@ -268,8 +314,8 @@ class Santander extends AbstractRemessa implements RemessaContract
         $this->add(4, 7, '0000');
         $this->add(8, 8, '0');
         $this->add(9, 16, '');
-        $this->add(17, 17, strlen(Util::onlyNumbers($this->getBeneficiario()->getDocumento())) == 14 ? '2' : '1');
-        $this->add(18, 32, Util::formatCnab('9', Util::onlyNumbers($this->getBeneficiario()->getDocumento()), 15));
+        $this->add(17, 17, strlen(Util::onlyAlphanumber($this->getBeneficiario()->getDocumento())) == 14 ? '2' : '1');
+        $this->add(18, 32, Util::formatCnab('9', Util::onlyAlphanumber($this->getBeneficiario()->getDocumento()), 15));
         $this->add(33, 47, Util::formatCnab('9', $this->getCodigoTransmissao(), 15));
         $this->add(48, 72, '');
         $this->add(73, 102, Util::formatCnab('X', $this->getBeneficiario()->getNome(), 30));
@@ -318,8 +364,8 @@ class Santander extends AbstractRemessa implements RemessaContract
         $this->add(12, 13, '');
         $this->add(14, 16, Util::formatCnab('9', '030', 3));
         $this->add(17, 17, '');
-        $this->add(18, 18, strlen(Util::onlyNumbers($this->getBeneficiario()->getDocumento())) == 14 ? '2' : '1');
-        $this->add(19, 33, Util::formatCnab('9', Util::onlyNumbers($this->getBeneficiario()->getDocumento()), 15));
+        $this->add(18, 18, strlen(Util::onlyAlphanumber($this->getBeneficiario()->getDocumento())) == 14 ? '2' : '1');
+        $this->add(19, 33, Util::formatCnab('9', Util::onlyAlphanumber($this->getBeneficiario()->getDocumento()), 15));
         $this->add(34, 53, '');
         $this->add(54, 68, Util::formatCnab('9', $this->getCodigoTransmissao(), 15));
         $this->add(69, 73, '');

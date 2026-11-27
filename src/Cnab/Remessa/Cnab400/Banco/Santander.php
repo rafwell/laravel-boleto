@@ -164,8 +164,8 @@ class Santander extends AbstractRemessa implements RemessaContract
         $this->total += $boleto->getValor();
 
         $this->add(1, 1, '1');
-        $this->add(2, 3, strlen(Util::onlyNumbers($this->getBeneficiario()->getDocumento())) == 14 ? '02' : '01');
-        $this->add(4, 17, Util::formatCnab('9L', $this->getBeneficiario()->getDocumento(), 14));
+        $this->add(2, 3, strlen(Util::onlyAlphanumber($this->getBeneficiario()->getDocumento())) == 14 ? '02' : '01');
+        $this->add(4, 17, Util::formatCnab('9', Util::onlyAlphanumber($this->getBeneficiario()->getDocumento()), 14));
         $this->add(18, 37, Util::formatCnab('9', $this->getCodigoTransmissao(), 20));
         $this->add(38, 62, Util::formatCnab('X', $boleto->getNumeroControle(), 25)); // numero de controle
         $this->add(63, 70, substr(Util::onlyNumbers($boleto->getNossoNumero()), -8));
@@ -213,8 +213,8 @@ class Santander extends AbstractRemessa implements RemessaContract
         $this->add(180, 192, Util::formatCnab('9', $boleto->getDesconto(), 13, 2));
         $this->add(193, 205, Util::formatCnab('9', 0, 13, 2));
         $this->add(206, 218, Util::formatCnab('9', 0, 13, 2));
-        $this->add(219, 220, strlen(Util::onlyNumbers($boleto->getPagador()->getDocumento())) == 14 ? '02' : '01');
-        $this->add(221, 234, Util::formatCnab('9L', $boleto->getPagador()->getDocumento(), 14));
+        $this->add(219, 220, strlen(Util::onlyAlphanumber($boleto->getPagador()->getDocumento())) == 14 ? '02' : '01');
+        $this->add(221, 234, Util::formatCnab('9', Util::onlyAlphanumber($boleto->getPagador()->getDocumento()), 14));
         $this->add(235, 274, Util::formatCnab('X', $boleto->getPagador()->getNome(), 40));
         $this->add(275, 314, Util::formatCnab('X', $boleto->getPagador()->getEndereco(), 40));
         $this->add(315, 326, Util::formatCnab('X', $boleto->getPagador()->getBairro(), 12));
@@ -253,8 +253,13 @@ class Santander extends AbstractRemessa implements RemessaContract
             $this->add(20, 24, Util::formatCnab('9', 200, 5, 2));
             $this->add(25, 37, Util::formatCnab('9', $boleto->getValor(), 13, 2));
             $this->add(38, 42, Util::formatCnab('9', 100, 5, 2));
+            $pixChave = $boleto->getPixChave();
+            if (in_array($boleto->getPixChaveTipo(), [$boleto::TIPO_CHAVEPIX_CPF, $boleto::TIPO_CHAVEPIX_CNPJ], true)) {
+                $pixChave = Util::onlyNumbers($pixChave);
+            }
+
             $this->add(43, 43, Util::formatCnab('9', $tipoChave[$boleto->getPixChaveTipo()], 1));
-            $this->add(44, 120, Util::formatCnab('Z', $boleto->getPixChave(), 77));
+            $this->add(44, 120, Util::formatCnab('Z', $pixChave, 77));
             $this->add(121, 155, Util::formatCnab('X', $boleto->getID(), 35));
             $this->add(156, 394, '');
             $this->add(395, 400, Util::formatCnab('9', $this->iRegistros + 1, 6));
